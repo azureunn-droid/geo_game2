@@ -142,7 +142,7 @@
   #stage{position:absolute;inset:0;overflow:hidden;}
   #mapDiv{position:absolute;inset:0;z-index:1;background:#8CCBEF;}
   .leaflet-container{background:#8CCBEF !important;outline:none;font-family:var(--font-body);}
-  .leaflet-interactive.inactive-region{cursor:default;}
+  .leaflet-interactive.inactive-region{pointer-events:none !important;cursor:default;}
   .leaflet-interactive{cursor:pointer;transition:filter .12s ease;outline:none;}
   .leaflet-interactive:focus{outline:none;}
   .leaflet-container path:focus,
@@ -447,7 +447,7 @@ const EN_TO_KOR = Object.fromEntries(Object.entries(KOR_TO_EN).map(([k,v])=>[v,k
 
 /* ---------- 4. 모드 정의 ---------- */
 const MODES = [
-  {id:'world', label:'5대양 5대륙 (전체)', desc:'아시아·유럽·아프리카·아메리카 나라와 여러 바다를 한 번에 찾아요', color:'linear-gradient(90deg,#F2B84B,#7ED9A8,#E8935A,#7FA8FF)'},
+  {id:'world', label:'5대양 5대륙 (전체)', desc:'아시아·유럽·아프리카·아메리카에서 나왔던 나라들을 한 번에 찾아요', color:'linear-gradient(90deg,#F2B84B,#7ED9A8,#E8935A,#7FA8FF)'},
   {id:'asia', label:'아시아', desc:'아시아 여러 나라의 위치를 찾아요', color:'var(--c-asia)'},
   {id:'europe', label:'유럽', desc:'유럽 여러 나라의 위치를 찾아요', color:'var(--c-europe)'},
   {id:'africa', label:'아프리카', desc:'아프리카 여러 나라의 위치를 찾아요', color:'var(--c-africa)'},
@@ -609,30 +609,6 @@ function buildWorldMap(){
   ensureMap();
   clearMapLayers();
 
-  // 바다 클릭 영역 - 국가 레이어보다 먼저 깔아서 아래에 위치.
-  // 작은 바다(지중해, 흑해 등)는 큰 대양 박스 위에 겹쳐지도록 뒤쪽에 배치
-  const oceanDefs = [
-    {id:'pacific',  bounds:[[-60,-179.9],[66,-70]]},
-    {id:'pacific',  bounds:[[-60,100],[66,179.9]]},
-    {id:'atlantic', bounds:[[-60,-70],[66,20]]},
-    {id:'indian',   bounds:[[-60,20],[32,100]]},
-    {id:'arctic',   bounds:[[66,-179.9],[85,179.9]]},
-    {id:'southern', bounds:[[-85,-179.9],[-60,179.9]]},
-    {id:'mediterranean',   bounds:[[30,-6],[46,36]]},
-    {id:'blacksea',        bounds:[[40,27],[47.5,42]]},
-    {id:'redsea',          bounds:[[12,32],[30,44]]},
-    {id:'caribbean',       bounds:[[9,-88],[22,-60]]},
-    {id:'northsea',        bounds:[[51,-4],[61.5,9]]},
-    {id:'southchinasea',   bounds:[[0,105],[23,121]]}
-  ];
-  oceanDefs.forEach(o=>{
-    const style = {stroke:false, fillColor:'#8CCBEF', fillOpacity:1};
-    const rect = L.rectangle(o.bounds, style);
-    rect.on('click', e=>onRegionClick(o.id, e.originalEvent));
-    rect.addTo(leafletMap);
-    registerLayer(o.id, rect, style);
-  });
-
   // 실제 국가 경계 - 대륙별 모드와 같은 스타일(출제국은 금색, 나머지는 톤다운)로 통일
   const quizNames = new Set();
   ['asia','europe','africa','america'].forEach(c=>{
@@ -656,7 +632,6 @@ function buildWorldMap(){
       const isQuiz = kor && quizNames.has(kor);
       // 색칠되지 않은(출제 대상이 아닌) 나라는 눌러도 아무 반응이 없도록 비활성화
       if(!isQuiz){
-        layer.on('click', e=>{ L.DomEvent.stopPropagation(e); });
         return;
       }
       const regionId = kor;
@@ -671,12 +646,13 @@ function buildWorldMap(){
     }
   }).addTo(leafletMap);
 
-  leafletMap.setMaxBounds([[-85,-200],[85,200]]);
+  leafletMap.setMaxBounds(null);
   settleMapView(()=>{
-    // 남극해(남위 -60~-75)까지 여유있게 포함시켜서 화면 아래쪽이 잘리거나 너무 확대되어
-    // 클릭이 어려워지지 않도록 범위를 넉넉히 잡고, 추가 확대는 아주 조금만 적용
-    leafletMap.fitBounds([[-77,-178],[80,178]], {padding:[0,0], animate:false});
-    leafletMap.setZoom(leafletMap.getZoom() + 0.12, {animate:false});
+    // 바다/극지방 퀴즈가 없으므로 출제 국가가 있는 범위(남미 끝~북극권 나라, 알래스카~일본)로 꽉 차게 확대
+    leafletMap.fitBounds([[-56,-168],[72,148]], {padding:[0,0], animate:false});
+    // 소수 단위 확대가 반영되도록 zoomSnap을 풀고, 한 번 더 확대한 뒤 출제 국가 중심으로 배치
+    leafletMap.options.zoomSnap = 0;
+    leafletMap.setView([14,-10], leafletMap.getZoom() + 0.28, {animate:false});
     addSmallCountryHitAreas(quizNames);
   });
 }
@@ -714,7 +690,6 @@ function buildContinentMap(contId){
       const isQuiz = kor && quizNames.has(kor);
       // 색칠되지 않은(출제 대상이 아닌) 나라는 눌러도 아무 반응이 없도록 비활성화
       if(!isQuiz){
-        lyr.on('click', e=>{ L.DomEvent.stopPropagation(e); });
         return;
       }
       const regionId = kor;
@@ -732,6 +707,7 @@ function buildContinentMap(contId){
   }).addTo(leafletMap);
 
   leafletMap.setMaxBounds(null);
+  leafletMap.options.zoomSnap = 1; // 세계 모드에서 풀어둔 값을 원래대로
   settleMapView(()=>{
     leafletMap.fitBounds(CONTINENT_VIEW_BOUNDS[contId], {padding:[4,4], animate:false});
     leafletMap.setZoom(leafletMap.getZoom() + 0.3, {animate:false});
@@ -792,8 +768,7 @@ function poolForMode(modeId){
         countryItems.push({term:country.name, answer:country.name, name:country.name});
       });
     });
-    const seaItems = WORLD_SEA_POOL.map(x=>({term:x.term, answer:x.answer, name:x.term}));
-    return countryItems.concat(seaItems);
+    return countryItems;
   }
   // 대륙별 모드 - 힌트(특징) 없이 나라 이름만 출제
   return COUNTRY_POOL[modeId].map(c=>({term:c.name, answer:c.name, name:c.name}));
